@@ -9,6 +9,8 @@ cargo build --release --target=./arduino.json --verbose
 
 # Building LLVM
 
+Basically, recreate what [the build system does](https://github.com/avr-rust/rust/blob/avr-support/src/bootstrap/native.rs#L89-L105)
+
 ```
 cmake \
   -D CMAKE_BUILD_TYPE=Debug \
