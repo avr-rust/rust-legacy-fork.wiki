@@ -1,5 +1,7 @@
 # Generating testcases
 
+## Get the offending Rust code as LLVM IR
+
 ```
 cargo build --release --target=./arduino.json --verbose
 # grab the `rustc ...` invocation
@@ -7,7 +9,7 @@ cargo build --release --target=./arduino.json --verbose
 # Look for `target/arduino/release/deps/foo.0.ll`
 ```
 
-# Building LLVM
+## Build LLVM
 
 Basically, recreate what [the build system does](https://github.com/avr-rust/rust/blob/avr-support/src/bootstrap/native.rs#L89-L105)
 
@@ -25,4 +27,30 @@ cmake \
   -D LLVM_ENABLE_TERMINFO=OFF \
   -D LLVM_ENABLE_LIBEDIT=OFF \
   ..
+```
+
+## Reduce the testcase
+
+Create the two supporting files, then run it against your LLVM IR (`./bugpoint.sh myfile.ll`). This will produce a `bugpoint-reduced-simplified.bc`, which you can convert back to IR with `llvm-dis`.
+
+### bugpoint.sh
+
+```
+#!/bin/bash
+
+export PATH=../debug/bin/:$PATH
+
+bugpoint $1 -compile-custom -compile-command ./repro.sh -safe-tool-args='-march=avr -mcpu=atmega328p -filetype=obj'
+```
+
+### repro.sh
+
+**Edit this file to look for your error**
+
+```
+#!/bin/bash
+
+set -eux
+
+! llc -march=avr -mcpu=atmega328p -filetype=obj $1 2>&1 | grep 'No instruction defining live value'
 ```
