@@ -67,3 +67,71 @@ buildMI(AVR::LDI).addReg(AVR::R18).addImm(50);
 For these pre-emit loads, the address is very obvious because we directly build the target-specific load instructions.
 
 N.B. The prologue/epilogue insertion code lives in AVRFrameLowering::emitPrologue, etc
+
+# SelectionDAG of load immediate instructions
+
+In order to lower `load` instructions with intermediate values, this pattern is matched
+
+```llvm
+       def LDIRdK : FRdK<0b1110,
+                         (outs LD8:$rd),
+                         (ins imm_ldi8:$k),
+                         "ldi\t$rd, $k",
+                         [(set i8:$rd, imm:$k)]>;
+```
+
+`imm_ldi8` is defined earlier in the file as an `i8`, but with some extra stuff so that we insert the `R_AVR_LDI_*` relocation if a symbol is used, but that stuff isn't relevant for us here.
+
+Basically, the selection process will pick up all matches of `(set i8:$rd, imm:$k)` and replace it with `"ldi\t$rd, $k"`.
+
+# Loading pointers as immediates with multiple patterns
+
+For loads from pointers like this
+
+```llvm
+; Load an uninitialised 32-bit int
+%ptr = alloca i32
+%val = load i32, i32* %ptr
+```
+
+We actually have to match multiple patterns in order to select.
+
+Initially, the DAG will look something like this
+
+```llvm
+(set i32:$val, (load i32, i32*:$ptr))
+```
+
+Now, we have instructions to load through pointers (`ld`), but none of the instructions support loading from pointers as immediates - they all require the pointer to be loaded into a register first.
+
+Because of that, we cannot match the load-from-pointer pattern in one step.
+
+Instead, the LLVM instruction selector will partially-match the closest instruction (`ld`):
+
+```llvm
+       def LDRdPtr : FSTLD<0,
+                           0b00,
+                           (outs GPR8:$reg),
+                           (ins LDSTPtrReg:$ptrreg),
+                           "ld\t$reg, $ptrreg",
+                           [(set GPR8:$reg, (load i16:$ptrreg))]>,
+                     Requires<[HasSRAM]>;
+```
+
+But it cannot match fully because it requires that we're loading from `LDSTPtrReg:$ptrreg`, which is one of the `X`, `Y`, or `Z` registers defined in `AVRRegisterInfo.td`.
+
+The selector then checks for patterns it _can_ use in order to fully match, so it basically splits the pattern into two
+
+```llvm
+(set PTRREGS:$reg, i16:$value) // copied almost-verbatim from 'LDIW'
+(set GPR8:$reg, (load i16:$ptrreg)) // copied from LD
+```
+
+Thus, the final load instruction is selected from two different patterns, leading to
+
+```llvm
+ldiw $ptrreg, $address
+ld $loaded_value, $ptrreg
+```
+
+N.B. `ldiw` is a pseudo instruction which we expand into two ldi instructions right before emitting assembly
