@@ -58,3 +58,15 @@ set -eux
 ## Apply human touch
 
 Look at the LLVM IR. Are there a bunch of defined types or functions that aren't needed? Try removing them. If you remove a bunch, try throwing it back into bugpoint. Repeat until it's "small enough" or you give up.
+
+Metadata generally lives at the bottom of the IR file and is prefixed with `!`. You should be able to remove metadata from the testcase in almost every single case and it will have no effect on the test itself. If metadata is deleted, make sure to delete references to it.
+
+Metadata references usually live after function declarations like so
+
+```llvm
+define void @foo() !3 {
+   ...
+}
+```
+
+In this case, to remove the metadata reference, simply remove `!3`
