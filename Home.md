@@ -67,6 +67,8 @@ Metadata references usually live after function declarations like so
 define void @foo() !3 {
    ...
 }
+
+!3 = ...
 ```
 
-In this case, to remove the metadata reference, simply remove `!3`
+In this case, to remove the metadata reference, simply remove `!3` from both lines
