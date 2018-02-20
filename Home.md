@@ -35,6 +35,8 @@ Create the two supporting files, then run it against your LLVM IR (`./bugpoint.s
 
 ### bugpoint.sh
 
+This is the main script used to invoke LLVM's `bugpoint` tool.
+
 ```
 #!/bin/bash
 
@@ -45,6 +47,8 @@ bugpoint $1 -compile-custom -compile-command ./repro.sh -safe-tool-args='-march=
 
 ### repro.sh
 
+This is the script that, when run with your test file path as an argument, should return an error code if your bug is successfully reproduced.
+
 **Edit this file to look for your error**
 
 ```
@@ -52,6 +56,9 @@ bugpoint $1 -compile-custom -compile-command ./repro.sh -safe-tool-args='-march=
 
 set -eux
 
+# NOTE: You may need to update the path of llc if you
+#       do not have the avr-rust/llvm binaries as the
+#       highest precedence LLVM toolchain in your path.
 ! llc -march=avr -mcpu=atmega328p -filetype=obj $1 2>&1 | grep 'No instruction defining live value'
 ```
 
