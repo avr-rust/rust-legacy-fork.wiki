@@ -1,3 +1,5 @@
+As a more-maintained but less AVR-specific reference, see [the `rustc` developer guide](https://rustc-dev-guide.rust-lang.org/backend/debugging.html#debugging-llvm).
+
 # Generating testcases
 
 ## Get the offending Rust code as LLVM IR
