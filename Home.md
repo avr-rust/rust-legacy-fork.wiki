@@ -9,25 +9,48 @@ cargo build --release --target=./arduino.json --verbose
 # Look for `target/arduino/release/deps/foo.0.ll`
 ```
 
+You can also investigate using a tool like [cargo llvm-ir](https://github.com/gnzlbg/cargo-asm).
+
 ## Build LLVM
 
-Basically, recreate what [the build system does](https://github.com/avr-rust/rust/blob/avr-support/src/bootstrap/native.rs#L89-L105)
+1. Clone [the repository](https://github.com/rust-lang/rust)
 
-```
-cmake \
-  -D CMAKE_BUILD_TYPE=Debug \
-  -D LLVM_ENABLE_ASSERTIONS=ON \
-  -D LLVM_TARGETS_TO_BUILD="X86" \
-  -D LLVM_EXPERIMENTAL_TARGETS_TO_BUILD="AVR" \
-  -D LLVM_INCLUDE_EXAMPLES=OFF \
-  -D LLVM_INCLUDE_TESTS=OFF \
-  -D LLVM_INCLUDE_DOCS=OFF \
-  -D LLVM_ENABLE_ZLIB=OFF \
-  -D WITH_POLLY=OFF \
-  -D LLVM_ENABLE_TERMINFO=OFF \
-  -D LLVM_ENABLE_LIBEDIT=OFF \
-  ..
-```
+1. Check out the corresponding source code of the version of the Rust compiler
+
+    ```
+    rustc --version
+    ```
+
+    ```bash
+    rustc 1.46.0-nightly (f4fbb9311 2020-06-12)
+    #                     ^^^^^^^^^
+    ```
+
+    ```
+    % git checkout f4fbb9311
+    ```
+
+1. Configure LLVM with debugging information
+
+    ```
+    ./configure \
+      --disable-optimize-llvm \
+      --enable-llvm-assertions
+    ```
+
+    Your config.toml should contain these keys in the `[llvm]` section:
+
+    ```toml
+    optimize = false
+    assertions = true
+    ```
+
+1. Build LLVM:
+
+    ```
+    ./x.py build llvm 
+    ```
+The LLVM tools will be available in `$RUST_DIRECTORY/build/$TARGET/llvm`
 
 ## Reduce the testcase
 
@@ -37,12 +60,15 @@ Create the two supporting files, then run it against your LLVM IR (`./bugpoint.s
 
 This is the main script used to invoke LLVM's `bugpoint` tool.
 
-```
+```bash
 #!/bin/bash
 
-export PATH=../debug/bin/:$PATH
+set -eux
 
-bugpoint $1 -compile-custom -compile-command ./repro.sh -safe-tool-args='-march=avr -mcpu=atmega328p -filetype=obj'
+root=$RUST_DIRECTORY/build/$TARGET/ # Edit this line
+export PATH=$root/llvm/bin/:$PATH
+
+bugpoint $1 -compile-custom -compile-command ./repro.sh -safe-tool-args -march=avr -mcpu=atmega328p -filetype=obj
 ```
 
 ### repro.sh
@@ -51,15 +77,16 @@ This is the script that, when run with your test file path as an argument, shoul
 
 **Edit this file to look for your error**
 
-```
+```bash
 #!/bin/bash
 
 set -eux
 
-# NOTE: You may need to update the path of llc if you
-#       do not have the avr-rust/llvm binaries as the
-#       highest precedence LLVM toolchain in your path.
-! llc -march=avr -mcpu=atmega328p -filetype=obj $1 2>&1 | grep 'No instruction defining live value'
+root=$RUST_DIRECTORY/build/$TARGET/ # Edit this line
+export PATH=$root/llvm/bin/:$PATH
+
+! llc -march=avr -mcpu=atmega328p -filetype=obj $1 2>&1 | \
+    grep 'error: my unique error text' # Edit this line
 ```
 
 ## Apply human touch
@@ -78,4 +105,4 @@ define void @foo() !3 {
 !3 = ...
 ```
 
-In this case, to remove the metadata reference, simply remove `!3` from both lines
+In this case, to remove the metadata reference, remove `!3` from both lines
